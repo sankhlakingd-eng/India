@@ -12,14 +12,25 @@ MAGENTA='\033[0;35m'
 BOLD='\033[1m'
 NC='\033[0m'
 
+YML_FILE="windows10.yml"
+
 # ==========================================
 # 🖥️ GUI Helper Functions
 # ==========================================
 print_header() {
     clear
     echo -e "${CYAN}╔══════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${CYAN}║${NC}        ${BOLD}${YELLOW}🚀 DOCKER WINDOWS 10 AUTO INSTALLER 🚀${NC}        ${CYAN}║${NC}"
+    echo -e "${CYAN}║${NC}        ${BOLD}${YELLOW}🚀 DOCKER WINDOWS AUTO INSTALLER 🚀${NC}        ${CYAN}║${NC}"
     echo -e "${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+}
+
+print_sub_header() {
+    local title=$1
+    clear
+    echo -e "${CYAN}══════════════════════════════════════════════════════════${NC}"
+    echo -e "  ${BOLD}${YELLOW}👉 ${title}${NC}"
+    echo -e "${CYAN}══════════════════════════════════════════════════════════${NC}"
     echo ""
 }
 
@@ -27,13 +38,15 @@ print_step() {
     local step=$1
     local total=$2
     local text=$3
-    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-    echo -e "  ${BOLD}[ ${step} / ${total} ]${NC} ${CYAN}🔄 ${text}${NC}"
-    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "  ${BLUE}[${step}/${total}]${NC} ${CYAN}🔄 ${text}${NC}"
 }
 
 print_success() {
     echo -e "  ${GREEN}✅ Success!${NC}\n"
+}
+
+print_error() {
+    echo -e "\n  ${RED}❌ Error: $1${NC}\n"
 }
 
 # ==========================================
@@ -47,79 +60,45 @@ if [ "$EUID" -ne 0 ]; then
 fi
 
 # ==========================================
-# 🎬 Start Execution
+# 🛠️ Common Setup Function (Asks for details & generates YML)
 # ==========================================
-print_header
-
-# 🗣️ User Configuration
-echo -e "${YELLOW}╭──────────────────────────────────────────────────────╮${NC}"
-echo -e "${YELLOW}│${NC}  ${BOLD}User Configuration Setup${NC}                              ${YELLOW}│${NC}"
-echo -e "${YELLOW}╰──────────────────────────────────────────────────────╯${NC}"
-echo ""
-echo -ne "  ${CYAN}👤 Enter Windows Username (Default: Admin): ${NC}"
-read WIN_USER
-
-if [ -z "$WIN_USER" ]; then
-    WIN_USER="Admin"
-fi
-
-echo -ne "  ${CYAN}🔑 Enter Windows Password (Default: admin@123): ${NC}"
-read -s WIN_PASS
-echo ""
-
-if [ -z "$WIN_PASS" ]; then
-    WIN_PASS="admin@123"
-fi
-
-echo ""
-echo -e "${GREEN}✔ Configuration Saved: User=[${WIN_USER}]${NC}"
-echo ""
-
-# 🌐 Port Forwarding Configuration
-echo -e "${YELLOW}╭──────────────────────────────────────────────────────╮${NC}"
-echo -e "${YELLOW}│${NC}  ${BOLD}Port Forwarding Setup${NC}                                 ${YELLOW}│${NC}"
-echo -e "${YELLOW}╰──────────────────────────────────────────────────────╯${NC}"
-echo ""
-echo -ne "  ${CYAN}🌐 Enter Web Access Port (Default: 8006): ${NC}"
-read WEB_PORT
-
-if [ -z "$WEB_PORT" ]; then
-    WEB_PORT="8006"
-fi
-
-echo -ne "  ${CYAN}🖥️  Enter RDP Port (Default: 3389): ${NC}"
-read RDP_PORT
-
-if [ -z "$RDP_PORT" ]; then
-    RDP_PORT="3389"
-fi
-
-echo ""
-echo -e "${GREEN}✔ Port Configuration: Web=[${WEB_PORT}], RDP=[${RDP_PORT}]${NC}"
-echo ""
-sleep 1
-
-# 🛠️ Step 1: apt update
-print_step 1 6 "Updating System Packages (apt update)"
-apt-get update -y > /dev/null 2>&1
-print_success
-
-# 🛠️ Step 2: Install Docker
-print_step 2 6 "Installing Docker & Docker-Compose"
-apt-get install -y docker.io docker-compose > /dev/null 2>&1
-systemctl enable docker > /dev/null 2>&1
-systemctl start docker > /dev/null 2>&1
-print_success
-
-# 🛠️ Step 3: Generate YAML File with Custom Ports
-print_step 3 6 "Generating windows10.yml with Custom Ports"
-cat << EOF > windows10.yml
+ask_and_generate_yml() {
+    local version=$1
+    local container_name=$2
+    
+    echo -e "${YELLOW}╭──────────────────────────────────────────────────────╮${NC}"
+    echo -e "${YELLOW}│${NC}  ${BOLD}Configuration Setup${NC}                                   ${YELLOW}│${NC}"
+    echo -e "${YELLOW}╰──────────────────────────────────────────────────────╯${NC}"
+    echo ""
+    echo -ne "  ${CYAN}👤 Enter Windows Username (Default: Admin): ${NC}"
+    read WIN_USER
+    [ -z "$WIN_USER" ] && WIN_USER="Admin"
+    
+    echo -ne "  ${CYAN}🔑 Enter Windows Password (Default: admin@123): ${NC}"
+    read -s WIN_PASS
+    echo ""
+    [ -z "$WIN_PASS" ] && WIN_PASS="admin@123"
+    
+    echo -ne "  ${CYAN}🌐 Enter Web Access Port (Default: 8006): ${NC}"
+    read WEB_PORT
+    [ -z "$WEB_PORT" ] && WEB_PORT="8006"
+    
+    echo -ne "  ${CYAN}🖥️  Enter RDP Port (Default: 3389): ${NC}"
+    read RDP_PORT
+    [ -z "$RDP_PORT" ] && RDP_PORT="3389"
+    
+    echo ""
+    echo -e "${GREEN}✔ Configuration Saved!${NC}"
+    sleep 1
+    
+    print_step 3 4 "Generating $YML_FILE"
+    cat << EOF > $YML_FILE
 services:
   windows:
     image: dockurr/windows
-    container_name: windows
+    container_name: ${container_name}
     environment:
-      VERSION: "10"
+      VERSION: "${version}"
       USERNAME: "${WIN_USER}"
       PASSWORD: "${WIN_PASS}"
       RAM_SIZE: "4G"
@@ -137,40 +116,222 @@ services:
       - "${RDP_PORT}:3389/udp"
     stop_grace_period: 2m
 EOF
-print_success
-
-# 🛠️ Step 4: Pull Image
-print_step 4 6 "Pulling Windows Docker Image (Background)"
-docker pull dockurr/windows > /dev/null 2>&1
-print_success
-
-# 🛠️ Step 5: Stop existing container if running
-print_step 5 6 "Stopping Existing Container (if any)"
-docker-compose -f windows10.yml down > /dev/null 2>&1
-print_success
-
-# 🛠️ Step 6: Docker Compose Up with Custom Ports
-print_step 6 6 "Starting Windows 10 with Custom Port Forwarding"
-docker-compose -f windows10.yml up -d > /dev/null 2>&1
-print_success
-
-# 🎉 Final Success GUI
-SERVER_IP=$(hostname -I | awk '{print $1}')
-
-echo -e "${GREEN}╔══════════════════════════════════════════════════════════╗${NC}"
-echo -e "${GREEN}║${NC}              ${BOLD}🎉 INSTALLATION COMPLETE! 🎉${NC}              ${GREEN}║${NC}"
-echo -e "${GREEN}╠══════════════════════════════════════════════════════════╣${NC}"
-echo -e "${GREEN}║${NC}  ${BOLD}🌐 Web Access (NoVNC):${NC} http://${SERVER_IP}:${WEB_PORT}         ${GREEN}║${NC}"
-echo -e "${GREEN}║${NC}  ${BOLD}🖥️  RDP Access:${NC}         ${SERVER_IP}:${RDP_PORT}             ${GREEN}║${NC}"
-echo -e "${GREEN}║${NC}  ${BOLD}👤 Username:${NC}           ${WIN_USER}                           ${GREEN}║${NC}"
-echo -e "${GREEN}╠══════════════════════════════════════════════════════════╣${NC}"
-echo -e "${GREEN}║${NC}  ${BOLD}📌 Port Forwarding Active:${NC}                                ${GREEN}║${NC}"
-echo -e "${GREEN}║${NC}     External ${WEB_PORT} → Internal 8006 (Web)                   ${GREEN}║${NC}"
-echo -e "${GREEN}║${NC}     External ${RDP_PORT} → Internal 3389 (RDP)                   ${GREEN}║${NC}"
-echo -e "${GREEN}╚══════════════════════════════════════════════════════════╝${NC}"
-echo ""
+    print_success
+}
 
 # ==========================================
-# 🛑 Prevent Auto-Exit
+# 🪟 Windows 10 Functions
 # ==========================================
-read -p "Press Enter to close this window..."
+install_win10() {
+    print_sub_header "📥 INSTALL WINDOWS 10"
+    
+    print_step 1 4 "Updating System Packages"
+    apt-get update -y > /dev/null 2>&1
+    print_success
+    
+    print_step 2 4 "Installing Docker"
+    apt-get install -y docker.io docker-compose > /dev/null 2>&1
+    systemctl enable docker > /dev/null 2>&1
+    systemctl start docker > /dev/null 2>&1
+    print_success
+    
+    ask_and_generate_yml "10" "windows"
+    
+    print_step 4 4 "Starting Windows 10"
+    docker-compose -f $YML_FILE up -d > /dev/null 2>&1
+    print_success
+    
+    SERVER_IP=$(hostname -I | awk '{print $1}')
+    echo -e "${GREEN}╔══════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${GREEN}║${NC}              ${BOLD}🎉 WINDOWS 10 READY! 🎉${NC}                 ${GREEN}║${NC}"
+    echo -e "${GREEN}╠══════════════════════════════════════════════════════════╣${NC}"
+    echo -e "${GREEN}║${NC}  ${BOLD}🌐 Web:${NC} http://${SERVER_IP}:${WEB_PORT}                       ${GREEN}║${NC}"
+    echo -e "${GREEN}║${NC}  ${BOLD}🖥️  RDP:${NC} ${SERVER_IP}:${RDP_PORT}                       ${GREEN}║${NC}"
+    echo -e "${GREEN}╚══════════════════════════════════════════════════════════╝${NC}"
+    read -p "Press Enter to continue..."
+}
+
+# ==========================================
+# 🪟 Windows 11 Functions
+# ==========================================
+install_win11() {
+    print_sub_header "📥 INSTALL WINDOWS 11"
+    
+    if [ -f "$YML_FILE" ]; then
+        echo -e "${YELLOW}⚠️  Existing configuration found. Switching to Windows 11...${NC}"
+        echo ""
+        print_step 1 3 "Stopping & Removing Old Windows Container"
+        docker-compose -f $YML_FILE down > /dev/null 2>&1
+        print_success
+        
+        print_step 2 3 "Editing $YML_FILE to VERSION: 11"
+        sed -i 's/VERSION: "10"/VERSION: "11"/g' $YML_FILE
+        sed -i 's/container_name: windows/container_name: windows11/g' $YML_FILE
+        print_success
+        
+        print_step 3 3 "Starting Windows 11"
+        docker-compose -f $YML_FILE up -d > /dev/null 2>&1
+        print_success
+    else
+        echo -e "${YELLOW}⚠️  No existing config. Fresh install for Windows 11...${NC}"
+        echo ""
+        print_step 1 4 "Updating System Packages"
+        apt-get update -y > /dev/null 2>&1
+        print_success
+        
+        print_step 2 4 "Installing Docker"
+        apt-get install -y docker.io docker-compose > /dev/null 2>&1
+        systemctl enable docker > /dev/null 2>&1
+        systemctl start docker > /dev/null 2>&1
+        print_success
+        
+        ask_and_generate_yml "11" "windows11"
+        
+        print_step 4 4 "Starting Windows 11"
+        docker-compose -f $YML_FILE up -d > /dev/null 2>&1
+        print_success
+    fi
+    
+    SERVER_IP=$(hostname -I | awk '{print $1}')
+    echo -e "${GREEN}╔══════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${GREEN}║${NC}              ${BOLD}🎉 WINDOWS 11 READY! 🎉${NC}                 ${GREEN}║${NC}"
+    echo -e "${GREEN}╠══════════════════════════════════════════════════════════╣${NC}"
+    echo -e "${GREEN}║${NC}  ${BOLD}🌐 Web:${NC} http://${SERVER_IP}:${WEB_PORT:-8006}                  ${GREEN}║${NC}"
+    echo -e "${GREEN}║${NC}  ${BOLD}🖥️  RDP:${NC} ${SERVER_IP}:${RDP_PORT:-3389}                  ${GREEN}║${NC}"
+    echo -e "${GREEN}╚══════════════════════════════════════════════════════════╝${NC}"
+    read -p "Press Enter to continue..."
+}
+
+# ==========================================
+# 🔄 Common Control Functions (Start, Stop, Update, Uninstall)
+# ==========================================
+start_windows() {
+    print_sub_header "▶️  START WINDOWS"
+    [ ! -f "$YML_FILE" ] && { print_error "Config file not found! Install first."; read -p "Press Enter..."; return; }
+    print_step 1 1 "Starting Container"
+    docker-compose -f $YML_FILE up -d > /dev/null 2>&1
+    print_success
+    read -p "Press Enter to continue..."
+}
+
+stop_windows() {
+    print_sub_header "⏹️  STOP WINDOWS"
+    [ ! -f "$YML_FILE" ] && { print_error "Config file not found!"; read -p "Press Enter..."; return; }
+    print_step 1 1 "Stopping Container"
+    docker-compose -f $YML_FILE stop > /dev/null 2>&1
+    print_success
+    read -p "Press Enter to continue..."
+}
+
+update_windows() {
+    print_sub_header "🔄 UPDATE WINDOWS"
+    [ ! -f "$YML_FILE" ] && { print_error "Config file not found!"; read -p "Press Enter..."; return; }
+    print_step 1 2 "Pulling Latest Image"
+    docker-compose -f $YML_FILE pull > /dev/null 2>&1
+    print_success
+    print_step 2 2 "Recreating Container"
+    docker-compose -f $YML_FILE up -d > /dev/null 2>&1
+    print_success
+    read -p "Press Enter to continue..."
+}
+
+uninstall_windows() {
+    print_sub_header "🗑️  UNINSTALL WINDOWS"
+    [ ! -f "$YML_FILE" ] && { print_error "Nothing to uninstall!"; read -p "Press Enter..."; return; }
+    print_step 1 2 "Stopping & Removing Container"
+    docker-compose -f $YML_FILE down > /dev/null 2>&1
+    print_success
+    print_step 2 2 "Removing Configuration File"
+    rm -f $YML_FILE
+    print_success
+    read -p "Press Enter to continue..."
+}
+
+# ==========================================
+# 📋 Sub-Menus
+# ==========================================
+windows10_menu() {
+    while true; do
+        print_header
+        echo -e "${CYAN}╔══════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${CYAN}║${NC}           ${BOLD}${YELLOW}🪟 WINDOWS 10 MANAGEMENT MENU 🪟${NC}           ${CYAN}║${NC}"
+        echo -e "${CYAN}╠══════════════════════════════════════════════════════════╣${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[1]${NC} 📥 Install Windows 10                               ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[2]${NC} ▶️  Start Windows 10                                ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[3]${NC} ⏹️  Stop Windows 10                                 ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[4]${NC} 🔄 Update Windows 10                                ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[5]${NC} 🗑️  Uninstall Windows 10                            ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${RED}[6]${NC} 🔙 Back to Main Menu                                ${CYAN}║${NC}"
+        echo -e "${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+        echo -ne "${YELLOW}👉 Enter your choice [1-6]: ${NC}"
+        read choice
+        
+        case $choice in
+            1) install_win10 ;;
+            2) start_windows ;;
+            3) stop_windows ;;
+            4) update_windows ;;
+            5) uninstall_windows ;;
+            6) break ;;
+            *) echo -e "\n  ${RED}❌ Invalid choice.${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+windows11_menu() {
+    while true; do
+        print_header
+        echo -e "${CYAN}╔══════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${CYAN}║${NC}           ${BOLD}${YELLOW}🪟 WINDOWS 11 MANAGEMENT MENU 🪟${NC}           ${CYAN}║${NC}"
+        echo -e "${CYAN}╠══════════════════════════════════════════════════════════╣${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[1]${NC} 📥 Install Windows 11 (Auto Switch)                 ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[2]${NC} ▶️  Start Windows 11                                ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[3]${NC} ⏹️  Stop Windows 11                                 ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[4]${NC} 🔄 Update Windows 11                                ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${GREEN}[5]${NC} 🗑️  Uninstall Windows 11                            ${CYAN}║${NC}"
+        echo -e "${CYAN}║${NC}  ${RED}[6]${NC} 🔙 Back to Main Menu                                ${CYAN}║${NC}"
+        echo -e "${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+        echo -ne "${YELLOW}👉 Enter your choice [1-6]: ${NC}"
+        read choice
+        
+        case $choice in
+            1) install_win11 ;;
+            2) start_windows ;;
+            3) stop_windows ;;
+            4) update_windows ;;
+            5) uninstall_windows ;;
+            6) break ;;
+            *) echo -e "\n  ${RED}❌ Invalid choice.${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+# ==========================================
+# 🏠 Main Menu
+# ==========================================
+while true; do
+    print_header
+    echo -e "${CYAN}╔══════════════════════════════════════════════════════════╗${NC}"
+    echo -e "${CYAN}║${NC}        ${BOLD}${YELLOW}🚀 DOCKER WINDOWS AUTO INSTALLER 🚀${NC}        ${CYAN}║${NC}"
+    echo -e "${CYAN}╠══════════════════════════════════════════════════════════╣${NC}"
+    echo -e "${CYAN}║${NC}  ${GREEN}[1]${NC} 🪟 Windows 10 Management                          ${CYAN}║${NC}"
+    echo -e "${CYAN}║${NC}  ${GREEN}[2]${NC} 🪟 Windows 11 Management                          ${CYAN}║${NC}"
+    echo -e "${CYAN}║${NC}  ${RED}[3]${NC} 🚪 Exit Script                                    ${CYAN}║${NC}"
+    echo -e "${CYAN}╚══════════════════════════════════════════════════════════╝${NC}"
+    echo ""
+    echo -ne "${YELLOW}👉 Enter your choice [1-3]: ${NC}"
+    read choice
+    
+    case $choice in
+        1) windows10_menu ;;
+        2) windows11_menu ;;
+        3) 
+            print_header
+            echo -e "${RED}👋 Exiting Script. Goodbye!${NC}\n"
+            exit 0 
+            ;;
+        *) echo -e "\n  ${RED}❌ Invalid choice.${NC}"; sleep 1 ;;
+    esac
+done
